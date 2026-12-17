@@ -40,9 +40,18 @@ window.Native = {
   startFnIdLogin: function () {}, toast: function (m) { console.log('toast:', m); },
   openExternal: function () {}, restart: function () {}, version: function () { return '1.1.0'; },
   danmuConfig: function () {
-    return JSON.stringify({ on: true, url: 'http://192.168.1.10:9321', saved: '' });
+    var d = window.__danmu || (window.__danmu = { on: true, saved: '' });
+    return JSON.stringify({ on: d.on, url: d.saved || 'http://192.168.1.10:9321', saved: d.saved });
   },
-  setDanmuConfig: function (j) { console.log('setDanmuConfig:', j); }
+  setDanmuConfig: function (j) {
+    var d = window.__danmu || (window.__danmu = { on: true, saved: '' });
+    try {
+      var o = JSON.parse(j || '{}');
+      if (o.hasOwnProperty('on')) d.on = !!o.on;
+      if (o.hasOwnProperty('url')) d.saved = String(o.url || '');
+    } catch (e) { }
+    console.log('setDanmuConfig:', j);
+  }
 };
 (function () {
   var auto = new URLSearchParams(location.search).get('auto');

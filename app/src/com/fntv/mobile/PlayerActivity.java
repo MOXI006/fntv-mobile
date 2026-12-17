@@ -104,6 +104,7 @@ public class PlayerActivity extends Activity {
     public static final String EXTRA_SERIES = "series";
     public static final String EXTRA_EPISODE = "episode";
     public static final String EXTRA_SERIES_GUID = "series_guid";
+    public static final String EXTRA_SEASON_GUID = "season_guid";
 
     public static final String EXTRA_SEASON = "season";
 
@@ -375,6 +376,7 @@ public class PlayerActivity extends Activity {
 
     private int epPage;
     private String seriesGuid = "";
+    private String seasonGuid = "";
 
     private int seasonNumber;
     private boolean episodesLoading;
@@ -454,6 +456,7 @@ public class PlayerActivity extends Activity {
         durationSec = it.getIntExtra(EXTRA_DURATION, 0);
         seriesName = safe(it.getStringExtra(EXTRA_SERIES));
         seriesGuid = safe(it.getStringExtra(EXTRA_SERIES_GUID));
+        seasonGuid = safe(it.getStringExtra(EXTRA_SEASON_GUID));
         seasonNumber = it.getIntExtra(EXTRA_SEASON, 0);
 
         skipEnding = loadSkipPref(false);
@@ -524,6 +527,7 @@ public class PlayerActivity extends Activity {
         }
         seriesName = safe(it.getStringExtra(EXTRA_SERIES));
         seriesGuid = safe(it.getStringExtra(EXTRA_SERIES_GUID));
+        seasonGuid = safe(it.getStringExtra(EXTRA_SEASON_GUID));
         seasonNumber = it.getIntExtra(EXTRA_SEASON, 0);
         skipEnding = loadSkipPref(false);
         skipOpening = loadSkipPref(true);
@@ -5233,27 +5237,97 @@ public class PlayerActivity extends Activity {
         }
         episodesLoading = true;
         final String proxy = "http://127.0.0.1:" + port;
+        final int wantSeason = seasonNumber;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 List<Tracks.Episode> got = new ArrayList<Tracks.Episode>();
-                String sg = seriesGuid;
+                String resolved = "";
                 String errTmp = null;
                 try {
-                    if (sg.length() == 0) {
-                        JSONObject info = Tracks.playInfo(proxy, itemGuid);
-                        JSONObject it = info.optJSONObject("item");
-                        if (it != null) {
-                            sg = it.optString("parent_guid", "");
+                    List<String> tried = new ArrayList<String>();
+                    String sg = seriesGuid;
+                    String seasonG = seasonGuid;
+
+                    if (seasonG.length() > 0) {
+                        tried.add(seasonG);
+                        got = tryEpisodes(proxy, seasonG);
+                        if (!got.isEmpty()) {
+                            resolved = seasonG;
                         }
                     }
-                    got.addAll(Tracks.episodes(proxy, sg));
+                    if (got.isEmpty() && sg.length() > 0 && !tried.contains(sg)) {
+                        tried.add(sg);
+                        got = tryEpisodes(proxy, sg);
+                        if (!got.isEmpty()) {
+                            resolved = sg;
+                        }
+                    }
+                    if (got.isEmpty()) {
+                        String parent = "";
+                        try {
+                            JSONObject info = Tracks.playInfo(proxy, itemGuid);
+                            JSONObject it = info.optJSONObject("item");
+                            if (it != null) {
+                                parent = it.optString("parent_guid", "");
+                            }
+                        } catch (Exception e) {
+                            Log.w(TAG, "playInfo for episodes: " + e);
+                        }
+                        if (parent.length() > 0 && !tried.contains(parent)) {
+                            tried.add(parent);
+                            got = tryEpisodes(proxy, parent);
+                            if (!got.isEmpty()) {
+                                resolved = parent;
+                            }
+                        }
+                    }
+                    if (got.isEmpty() && sg.length() > 0) {
+                        List<Tracks.Season> seasons = new ArrayList<Tracks.Season>();
+                        try {
+                            seasons = Tracks.seasons(proxy, sg);
+                        } catch (Exception e) {
+                            Log.w(TAG, "season/list: " + e);
+                        }
+                        Tracks.Season pick = null;
+                        if (wantSeason > 0) {
+                            for (int i = 0; i < seasons.size(); i++) {
+                                if (seasons.get(i).number == wantSeason) {
+                                    pick = seasons.get(i);
+                                    break;
+                                }
+                            }
+                        }
+                        if (pick == null) {
+                            for (int i = 0; i < seasons.size(); i++) {
+                                if (seasons.get(i).number == 1) {
+                                    pick = seasons.get(i);
+                                    break;
+                                }
+                            }
+                        }
+                        if (pick == null && !seasons.isEmpty()) {
+                            pick = seasons.get(0);
+                            for (int i = 1; i < seasons.size(); i++) {
+                                if (seasons.get(i).episodeCount > pick.episodeCount) {
+                                    pick = seasons.get(i);
+                                }
+                            }
+                        }
+                        if (pick != null && !tried.contains(pick.guid)) {
+                            tried.add(pick.guid);
+                            got = tryEpisodes(proxy, pick.guid);
+                            if (!got.isEmpty()) {
+                                resolved = pick.guid;
+                            }
+                        }
+                    }
                 } catch (Exception e) {
                     errTmp = e.getMessage();
                     Log.w(TAG, "loadEpisodes: " + e);
                 }
                 final List<Tracks.Episode> list = got;
-                final String sgFinal = sg;
+                final String sgFinal = resolved;
                 final String err = errTmp;
                 ui.post(new Runnable() {
                     @Override
@@ -5279,6 +5353,16 @@ public class PlayerActivity extends Activity {
                 });
             }
         }, "fntv-eps").start();
+    }
+
+    private static List<Tracks.Episode> tryEpisodes(String proxy, String guid) {
+        try {
+            List<Tracks.Episode> list = Tracks.episodes(proxy, guid);
+            return list == null ? new ArrayList<Tracks.Episode>() : list;
+        } catch (Exception e) {
+            Log.w(TAG, "episodes(" + guid + "): " + e);
+            return new ArrayList<Tracks.Episode>();
+        }
     }
 
     private void syncCurEpisode() {

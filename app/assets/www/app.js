@@ -2097,10 +2097,13 @@
         var ep = eps[index];
         if (!ep) { return; }
         var seriesTitle = (data.item && (data.item.title || data.item.tv_title)) || '';
-        playItem(ep.guid, seriesTitle, (data.item && data.item.guid) || ep.guid, {
+        var season = data.seasons && data.seasons[data.seasonIdx];
+        var itemGuid = (data.item && data.item.guid) || ep.guid;
+        playItem(ep.guid, seriesTitle, itemGuid, {
             episodes: eps,
             index: index,
-            epTitle: ep.title
+            epTitle: ep.title,
+            seasonGuid: (season && season.guid) || itemGuid
         });
     }
 
@@ -2215,6 +2218,7 @@
             series: it.tv_title || '',
             episode: Math.floor(it.episode_number || 0),
             series_guid: seriesGuid || it.parent_guid || '',
+            season_guid: (ctx && ctx.seasonGuid) || '',
 
             season: Math.floor(it.season_number || 0),
 
@@ -2388,7 +2392,8 @@
                     episode: Math.floor(it.episode_number || 0),
                     season: Math.floor(it.season_number || 0),
 
-                    series_guid: seriesGuid || it.parent_guid || ''
+                    series_guid: seriesGuid || it.parent_guid || '',
+                    season_guid: (ctx && ctx.seasonGuid) || ''
                 };
 
                 if (cloudCtx && cloudCtx.cloud) {
@@ -2935,6 +2940,44 @@
             '</div>';
     }
 
+    function appConfirm(opts, onOk) {
+        var o = opts || {};
+        var danger = !!o.danger;
+        var mask = document.createElement('div');
+        mask.className = 'ac-mask';
+        mask.innerHTML =
+            '<div class="ac-box" role="dialog" aria-modal="true">' +
+            '  <div class="ac-title">' + esc(o.title || '提示') + '</div>' +
+            (o.desc ? '  <div class="ac-desc">' + esc(o.desc) + '</div>' : '') +
+            '  <div class="ac-actions">' +
+            '    <button class="ac-btn ac-cancel" type="button">' + esc(o.cancelText || '取消') + '</button>' +
+            '    <button class="ac-btn ac-ok' + (danger ? ' danger' : '') + '" type="button">' + esc(o.okText || '确定') + '</button>' +
+            '  </div>' +
+            '</div>';
+        document.body.appendChild(mask);
+
+        var closed = false;
+        function close(ok) {
+            if (closed) { return; }
+            closed = true;
+            mask.classList.remove('show');
+            setTimeout(function () {
+                if (mask.parentNode) { mask.parentNode.removeChild(mask); }
+            }, 190);
+            if (ok && onOk) { onOk(); }
+        }
+
+        mask.querySelector('.ac-cancel').addEventListener('click', function () { close(false); });
+        mask.querySelector('.ac-ok').addEventListener('click', function () { close(true); });
+        mask.addEventListener('click', function (e) {
+            if (e.target === mask) { close(false); }
+        });
+
+        requestAnimationFrame(function () {
+            requestAnimationFrame(function () { mask.classList.add('show'); });
+        });
+    }
+
     function subPageTop(title) {
         setTopbar(
             '<div class="icon-btn" id="btnBack">' + ICONS.back + '</div>' +
@@ -2986,7 +3029,14 @@
             var row = e.target.closest('[data-me]');
             if (!row) { return; }
             var k = row.getAttribute('data-me');
-            if (k === 'switch') { renderSetup(); return; }
+            if (k === 'switch') {
+                appConfirm({
+                    title: '切换账号',
+                    desc: '将返回登录页，重新填写服务器与账号信息。',
+                    okText: '继续切换'
+                }, function () { renderSetup(); });
+                return;
+            }
             if (k === 'logout') { doLogout(); return; }
             push({ type: k, fromTab: 'me' });
         });
@@ -3003,18 +3053,24 @@
     }
 
     function doLogout() {
-        if (!confirm('确定退出登录并清除本机凭据？')) { return; }
-        Native.clearConfig();
-        S.cfg = readCfg();
-        S.home = { play: null, libs: null, sums: null, rows: {} };
-        S.catItems = {};
-        S.libPage = {};
-        S.libsPending = null;
-        S.sumsPending = null;
-        S.detail = {};
-        S.seasonEps = {};
-        S.searchItems = null;
-        renderSetup();
+        appConfirm({
+            title: '退出登录',
+            desc: '将清除本机保存的账号与登录凭据，下次打开需要重新登录。',
+            okText: '退出登录',
+            danger: true
+        }, function () {
+            Native.clearConfig();
+            S.cfg = readCfg();
+            S.home = { play: null, libs: null, sums: null, rows: {} };
+            S.catItems = {};
+            S.libPage = {};
+            S.libsPending = null;
+            S.sumsPending = null;
+            S.detail = {};
+            S.seasonEps = {};
+            S.searchItems = null;
+            renderSetup();
+        });
     }
 
     function renderHistory() {
@@ -3462,7 +3518,7 @@
         var main = document.getElementById('main');
         main.innerHTML = '<div class="me-list">' +
             '<div class="me-head" style="padding-bottom:14px">' +
-            '  <div class="me-avatar" style="background:var(--accent);color:#fff;font-size:24px">飞</div>' +
+            '  <img class="me-avatar" src="appicon.png" alt="" style="border-radius:14px;object-fit:cover">' +
             '  <div class="mh-main">' +
             '    <div class="mh-name">飞牛影视</div>' +
             '    <div class="mh-srv">手机版 v' + esc(Native.version()) + '</div>' +
@@ -3516,12 +3572,27 @@
             '    <input id="dmUrl" inputmode="url" autocapitalize="off" autocorrect="off" ' +
             '      placeholder="http://192.168.1.10:9321"></div>' +
             '  <button class="btn block" id="dmSave">保存</button>' +
-            '  <p class="hint">留空则自动使用 NAS 的 IP（9321 端口）。' +
-            '需先在 NAS 上运行弹幕服务（dandanplay 兼容 API v2）。</p>' +
+            '  <p class="hint" id="dmHint"></p>' +
             '</div>';
 
         var input = document.getElementById('dmUrl');
-        input.value = cfg.saved || '';
+        var hint = document.getElementById('dmHint');
+        var auto = cfg.url || '';
+        var saved = cfg.saved || '';
+        input.value = saved || auto;
+        input.placeholder = auto || 'http://192.168.1.10:9321';
+
+        function paintHint() {
+            var tip = '需先在 NAS 上运行弹幕服务（dandanplay 兼容 API v2）。';
+            if (saved) {
+                hint.textContent = '已手动指定地址，留空保存可恢复自动使用 NAS 的 IP（9321 端口）。' + tip;
+            } else if (auto) {
+                hint.textContent = '当前自动使用 NAS 的 IP：' + auto + '。' + tip;
+            } else {
+                hint.textContent = '留空则自动使用 NAS 的 IP（9321 端口）。' + tip;
+            }
+        }
+        paintHint();
 
         function paint() {
             var el = document.getElementById('dmToggleState');
@@ -3538,7 +3609,15 @@
         });
 
         document.getElementById('dmSave').addEventListener('click', function () {
-            Native.setDanmuConfig(JSON.stringify({ url: input.value.trim() }));
+            var v = input.value.trim();
+            if (v === auto) {
+                v = '';
+            }
+            Native.setDanmuConfig(JSON.stringify({ url: v }));
+            saved = v;
+            cfg.saved = v;
+            input.value = saved || auto;
+            paintHint();
             toast('已保存');
         });
     }

@@ -112,6 +112,13 @@ public final class Tracks {
         public int watchedTs;
     }
 
+    public static class Season {
+        public String guid = "";
+        public String title = "";
+        public int number;
+        public int episodeCount;
+    }
+
     private Tracks() {
     }
 
@@ -569,6 +576,40 @@ public final class Tracks {
             e.watchedTs = o.optInt("watched_ts", 0);
             if (e.guid.length() > 0) {
                 out.add(e);
+            }
+        }
+        return out;
+    }
+
+    public static List<Season> seasons(String proxy, String seriesGuid) throws Exception {
+        List<Season> out = new ArrayList<Season>();
+        if (seriesGuid == null || seriesGuid.length() == 0) {
+            return out;
+        }
+        String raw = get(proxy + "/v/api/v1/season/list/" + seriesGuid);
+        JSONObject root = new JSONObject(raw);
+        JSONArray arr = root.optJSONArray("data");
+        if (arr == null) {
+            JSONObject data = root.optJSONObject("data");
+            if (data != null) {
+                arr = data.optJSONArray("seasons");
+            }
+        }
+        if (arr == null) {
+            return out;
+        }
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) {
+                continue;
+            }
+            Season s = new Season();
+            s.guid = o.optString("guid", "");
+            s.title = o.optString("title", "");
+            s.number = o.optInt("season_number", 0);
+            s.episodeCount = o.optInt("local_number_of_episodes", o.optInt("episode_number", 0));
+            if (s.guid.length() > 0) {
+                out.add(s);
             }
         }
         return out;

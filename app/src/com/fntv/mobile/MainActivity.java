@@ -26,7 +26,7 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
-    public static final String VERSION = "1.1";
+    public static final String VERSION = "1.2";
     private static final String TAG = "FntvMain";
     private static final int REQ_FNID = 1001;
     private static final int REQ_PLAYER = 1002;
@@ -383,7 +383,9 @@ public class MainActivity extends Activity {
                         i.putExtra(PlayerActivity.EXTRA_SKIP_OPENING, o.optInt("skip_opening", 0));
                         i.putExtra(PlayerActivity.EXTRA_SERIES, o.optString("series", ""));
                         i.putExtra(PlayerActivity.EXTRA_SERIES_GUID, o.optString("series_guid", ""));
+                        i.putExtra(PlayerActivity.EXTRA_SEASON_GUID, o.optString("season_guid", ""));
                         i.putExtra(PlayerActivity.EXTRA_EPISODE, o.optInt("episode", 0));
+                        i.putExtra(PlayerActivity.EXTRA_SEASON, o.optInt("season", 0));
 
                         JSONObject h = o.optJSONObject("headers");
                         if (h != null) {

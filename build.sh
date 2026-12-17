@@ -42,7 +42,7 @@ for need in "$BT/aapt2.exe" "$ANDROID_JAR" "$JAVAC" "$PY"; do
     fi
 done
 
-VERSION_CODE=2
+VERSION_CODE=3
 VERSION_NAME="$(sed -n 's/.*VERSION = "\([0-9.]*\)".*/\1/p' "$APP/src/com/fntv/mobile/MainActivity.java" | head -1)"
 if [ -z "$VERSION_NAME" ]; then
     echo "取不到版本名（MainActivity.java 里的 VERSION 字段）" >&2

@@ -98,7 +98,7 @@ public final class DanmuManager {
     }
 
     public static void setServerUrl(Context ctx, String url) {
-        prefs(ctx).edit().putString(K_URL, Net.trimSlash(url == null ? "" : url.trim())).apply();
+        prefs(ctx).edit().putString(K_URL, Net.trimSlash(url == null ? "" : url.trim())).commit();
     }
 
     private static String hostOf(String baseUrl) {
