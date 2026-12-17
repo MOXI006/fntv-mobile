@@ -3374,10 +3374,11 @@
         });
     }
 
-    var UPDATE_REPO = 'MOXI006/fntv-mobile-releases';
+    var UPDATE_REPO = 'MOXI006/fntv-mobile';
     var UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
 
-    var UPDATE_VER = 'https://raw.githubusercontent.com/' + UPDATE_REPO + '/main/version.json';
+    var UPDATE_VER = 'https://raw.githubusercontent.com/' + UPDATE_REPO
+        + '/main/app/src/com/fntv/mobile/MainActivity.java';
 
     function verCmp(a, b) {
         var x = String(a || '').replace(/^v/i, '').split('.');
@@ -3430,8 +3431,9 @@
     }
 
     function fetchRawRelease() {
-        return httpText(UPDATE_VER, true).then(function (j) {
-            var v = String((j && j.version) || '').replace(/^v/i, '');
+        return httpText(UPDATE_VER, false).then(function (src) {
+            var m = /VERSION\s*=\s*"([0-9][0-9.]*)"/.exec(String(src || ''));
+            var v = m ? m[1] : '';
             if (!/^[0-9][0-9.]*$/.test(v)) { throw new Error('读不到版本号'); }
             var tag = 'v' + v;
             return {
